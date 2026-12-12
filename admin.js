@@ -2227,8 +2227,8 @@ function storagePath(...parts) {
 
 // Uploads go through the Cloudflare Worker (checks the Firebase admin token) into R2.
 async function uploadAsset(file, path) {
-  if (!window.GBR_STORAGE?.configured) {
-    throw new Error("Storage is not configured: set the Cloudflare URLs in storage-config.js");
+  if (!window.GBR_STORAGE?.uploadConfigured) {
+    throw new Error("Uploads are not set up yet: deploy the Cloudflare upload worker and set uploadUrl in storage-config.js");
   }
   const cleanPath = storagePath(path);
   const contentType = file.type || "application/octet-stream";

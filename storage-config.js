@@ -5,7 +5,7 @@
 (function (root) {
   const CONFIG = {
     // Public base URL of the R2 bucket: custom domain (recommended) or the r2.dev URL. No trailing slash.
-    publicBase: "https://REPLACE-ME.r2.dev",
+    publicBase: "https://pub-f1377eec82004fc7bfe0fffcbd3ef608.r2.dev",
     // URL of the deployed upload worker. No trailing slash.
     uploadUrl: "https://gbr-upload.REPLACE-ME.workers.dev",
   };
@@ -16,6 +16,7 @@
   ];
 
   const configured = !/REPLACE-ME/.test(CONFIG.publicBase);
+  const uploadConfigured = !/REPLACE-ME/.test(CONFIG.uploadUrl);
 
   function gbrAssetUrl(url) {
     if (!configured || typeof url !== "string") return url;
@@ -25,6 +26,6 @@
     return url;
   }
 
-  root.GBR_STORAGE = Object.assign({ configured, assetUrl: gbrAssetUrl }, CONFIG);
+  root.GBR_STORAGE = Object.assign({ configured, uploadConfigured, assetUrl: gbrAssetUrl }, CONFIG);
   root.gbrAssetUrl = gbrAssetUrl;
 })(typeof self !== "undefined" ? self : window);
