@@ -1,4 +1,4 @@
-self.APP_VERSION = "1.10.34";
+self.APP_VERSION = "1.10.35";
 
 const MUSEUM_ASSETS = [
   "./", "./index.html", "./style.css", "./app.js", "./profanity-filter.js", "./offline-store.js", "./manifest.webmanifest",
