@@ -4024,7 +4024,8 @@ async function loadPublishedArBundle() {
   if (navigator.onLine) {
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 1000);
+      // Short timeout only when a saved manifest can stand in; a first visit has to wait.
+      const timer = setTimeout(() => controller.abort(), savedManifest ? 1000 : 8000);
       const response = await fetch(`${FIREBASE_URL}/arBundleCurrent.json`, { signal: controller.signal });
       clearTimeout(timer);
       if (response.ok) {
@@ -4038,7 +4039,10 @@ async function loadPublishedArBundle() {
     }
   }
 
-  if (!manifest?.mindUrl || !manifest?.targets?.length) return null;
+  if (!manifest?.mindUrl || !manifest?.targets?.length) {
+    console.warn("[AR bundle] no published bundle pointer found:", manifest);
+    return null;
+  }
 
   const cache = window.caches ? await caches.open("gbr-museum-ar-bundles-v1") : null;
   manifest.mindUrl = gbrAssetUrl(manifest.mindUrl);
@@ -4055,14 +4059,20 @@ async function loadPublishedArBundle() {
     if (navigator.onLine) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 1800);
+        // The .mind file can be large; only cut the download short when an older cached copy exists.
+        const hasFallback = !!(savedManifest && savedManifest.mindUrl);
+        const timer = setTimeout(() => controller.abort(), hasFallback ? 1800 : 45000);
         const fetchRes = await fetch(candidateUrl, { signal: controller.signal });
         clearTimeout(timer);
-        if (fetchRes.ok && cache) {
-          await cache.put(candidateUrl, fetchRes.clone());
+        if (fetchRes.ok) {
+          if (cache) await cache.put(candidateUrl, fetchRes.clone());
           response = fetchRes;
+        } else {
+          console.warn("[AR bundle] download failed:", fetchRes.status, candidateUrl);
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn("[AR bundle] download error:", err && err.message, candidateUrl);
+      }
     }
   }
 
@@ -4073,7 +4083,10 @@ async function loadPublishedArBundle() {
     } catch (_) {}
   }
 
-  if (!response?.ok) return null;
+  if (!response?.ok) {
+    console.warn("[AR bundle] could not load the recognition file:", candidateUrl);
+    return null;
+  }
 
   localStorage.setItem(AR_BUNDLE_CACHE_KEY, JSON.stringify(manifest));
   manifest.mindUrl = URL.createObjectURL(await response.blob());
