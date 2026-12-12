@@ -46,7 +46,8 @@ async function verifyFirebaseToken(token, projectId) {
 function cors(req, env) {
   const origin = req.headers.get("Origin") || "";
   const allowed = (env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+    || /^https:\/\/gbrfinal[a-z0-9-]*\.vercel\.app$/.test(origin); // Vercel preview deployments
   const h = {
     "Access-Control-Allow-Methods": "PUT, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",

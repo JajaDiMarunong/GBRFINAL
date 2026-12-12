@@ -7,7 +7,7 @@
     // Public base URL of the R2 bucket: custom domain (recommended) or the r2.dev URL. No trailing slash.
     publicBase: "https://pub-f1377eec82004fc7bfe0fffcbd3ef608.r2.dev",
     // URL of the deployed upload worker. No trailing slash.
-    uploadUrl: "https://gbr-upload.REPLACE-ME.workers.dev",
+    uploadUrl: "https://gbr-upload.jdconstantino5281.workers.dev",
   };
 
   // Records saved before the move still point at Supabase; rewrite them on the fly.
