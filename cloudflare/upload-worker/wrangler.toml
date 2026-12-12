@@ -11,4 +11,4 @@ FIREBASE_PROJECT_ID = "gbrmuseumtest"
 # Comma-separated Firebase UIDs always allowed to upload (same owner uid as firebase.rules.json).
 ADMIN_UIDS = "UzUYv8RIPoYS2vpMXtAQeBUt09E3"
 # Origins allowed to call the worker. Add your Firebase Hosting domains.
-ALLOWED_ORIGINS = "https://gbrmuseumtest.web.app,https://gbrmuseumtest.firebaseapp.com"
+ALLOWED_ORIGINS = "https://gbrfinal.vercel.app,https://gbrmuseumtest.web.app,https://gbrmuseumtest.firebaseapp.com"
