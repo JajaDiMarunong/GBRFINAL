@@ -1,13 +1,16 @@
 importScripts("./asset-manifest.js");
 importScripts("./storage-config.js");
 
-const CACHE_NAME = "gbr-museum-assets-v83";
-const DATA_CACHE = "gbr-museum-runtime-v83";
+const CACHE_NAME = "gbr-museum-assets-v84";
+const DATA_CACHE = "gbr-museum-runtime-v84";
 
 const CSP_BASE = "default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' 'unsafe-inline' https://cdn.jsdelivr.net https://aframe.io https://www.gstatic.com https://www.google.com https://recaptcha.google.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://*.r2.dev https://*.r2.cloudflarestorage.com https://www.gstatic.com https://www.google.com https://recaptcha.google.com; connect-src 'self' blob: https://*.firebasedatabase.app https://*.r2.dev https://*.workers.dev https://*.supabase.co https://twkgioiyfjfkppzerdii.functions.supabase.co https://cdn.jsdelivr.net https://www.gstatic.com https://aframe.io https://gbrmuseumtest.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://twkgioiyfjfkppzerdii.supabase.co https://www.google.com https://recaptcha.google.com wss://*.firebasedatabase.app; frame-src https://www.google.com https://recaptcha.google.com; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 // Allow the configured R2 public URL and upload worker (custom domains included).
 const CSP_STORAGE_HOSTS = [self.GBR_STORAGE?.publicBase, self.GBR_STORAGE?.uploadUrl].filter((h) => h && /^https:\/\//.test(h)).join(" ");
+const STORAGE_HOST = (() => {
+  try { return new URL(self.GBR_STORAGE?.publicBase || "").hostname; } catch (_) { return ""; }
+})();
 const CSP_HEADER = CSP_STORAGE_HOSTS
   ? CSP_BASE.replace("img-src ", `img-src ${CSP_STORAGE_HOSTS} `).replace("connect-src ", `connect-src ${CSP_STORAGE_HOSTS} `)
   : CSP_BASE;
@@ -50,6 +53,24 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.hostname === "gbrmuseumtest-default-rtdb.asia-southeast1.firebasedatabase.app") return;
+  if (STORAGE_HOST && url.hostname === STORAGE_HOST) {
+    // Artwork files, models and AR bundles from R2: cache-first, no timeout, response passed through untouched.
+    event.respondWith((async () => {
+      const cached = await caches.match(event.request);
+      if (cached) return cached;
+      try {
+        const response = await fetch(event.request);
+        if (response.status === 200) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(DATA_CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {}));
+        }
+        return response;
+      } catch (error) {
+        return new Response("", { status: 504, statusText: "Gateway Timeout" });
+      }
+    })());
+    return;
+  }
   event.respondWith((async () => {
     const cached = await caches.match(event.request);
     if (cached) return addSecurityHeaders(cached);
