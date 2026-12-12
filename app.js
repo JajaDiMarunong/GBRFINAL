@@ -4060,7 +4060,13 @@ async function loadPublishedArBundle() {
       try {
         const controller = new AbortController();
         // The .mind file can be large; only cut the download short when an older cached copy exists.
-        const hasFallback = !!(savedManifest && savedManifest.mindUrl);
+        let hasFallback = false;
+        if (cache && savedManifest && savedManifest.mindUrl) {
+          try {
+            const older = await cache.match(gbrAssetUrl(savedManifest.mindUrl));
+            hasFallback = !!(older && older.ok);
+          } catch (_) {}
+        }
         const timer = setTimeout(() => controller.abort(), hasFallback ? 1800 : 45000);
         const fetchRes = await fetch(candidateUrl, { signal: controller.signal });
         clearTimeout(timer);
