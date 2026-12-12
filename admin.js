@@ -773,16 +773,38 @@ function looksLikeNoAnswer(text) {
   return !text.includes("{") || /couldn't come up with an answer/i.test(text);
 }
 
+// Kuya Davon only knows what is written in an artwork's description, so a thin one means thin answers.
+const MIN_GUIDE_DESCRIPTION = 80;
+function confirmThinDescription(details) {
+  if (details.length >= MIN_GUIDE_DESCRIPTION) return true;
+  return window.confirm(
+    "This description is very short. The museum guide (Kuya Davon) can only answer from what is written here, " +
+    "so visitors will get \"I don't have that detail\" for most questions about this artwork.\n\nSave it anyway?"
+  );
+}
+
+// Runs on the Cloudflare AI worker; falls back to the Supabase function if the worker cannot be reached.
+async function postAiFill(body) {
+  const aiUrl = window.GBR_STORAGE && window.GBR_STORAGE.aiUrl;
+  const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  if (aiUrl) {
+    try {
+      const res = await fetch(aiUrl, init);
+      if (res.status < 500) return res;
+      console.warn("[AI] AI worker answered", res.status, "- trying the backup service");
+    } catch (err) {
+      console.warn("[AI] AI worker unreachable - trying the backup service:", err && err.message);
+    }
+  }
+  return fetch(GROQ_PROXY_URL, init);
+}
+
 async function requestAiFill(messages, systemPrompt, maxTokens) {
-  const res = await fetch(GROQ_PROXY_URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      messages,
-      systemPrompt,
-      jsonMode: true,
-      maxTokens: maxTokens || AI_FILL_MAX_TOKENS,
-    }),
+  const res = await postAiFill({
+    messages,
+    systemPrompt,
+    jsonMode: true,
+    maxTokens: maxTokens || AI_FILL_MAX_TOKENS,
   });
 
   let payload = null;
@@ -2704,6 +2726,12 @@ btnUploadArtwork.addEventListener("click", async () => {
       const idToken = await user.getIdToken();
       const name = document.getElementById("artwork-name").value.trim();
       if (!name) throw new Error("Artwork title is required.");
+      if (!confirmThinDescription(document.getElementById("artwork-details").value.trim())) {
+        uploadStatus.textContent = "Save cancelled. Add more to the description first.";
+        uploadStatus.className = "upload-status";
+        btnUploadArtwork.disabled = false;
+        return;
+      }
       const quiz = collectQuizFromEditor();
 
       const payload = {
@@ -2773,6 +2801,12 @@ btnUploadArtwork.addEventListener("click", async () => {
   if (!name || !details || (!displayFile && !processedImageBase64)) {
     uploadStatus.textContent = "Please fill in all required fields and select an image.";
     uploadStatus.className = "upload-status error";
+    return;
+  }
+
+  if (!confirmThinDescription(details)) {
+    uploadStatus.textContent = "Save cancelled. Add more to the description first.";
+    uploadStatus.className = "upload-status";
     return;
   }
 

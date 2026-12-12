@@ -1,0 +1,12 @@
+name = "gbr-ai"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+FIREBASE_URL = "https://gbrmuseumtest-default-rtdb.asia-southeast1.firebasedatabase.app"
+MUSEUM_NAME = "Geronimo Berenguer de los Reyes (GBR), Jr. Museum"
+MUSEUM_LOCATION = "General Trias, Philippines"
+# Origins allowed to call the worker from a browser (Vercel previews and localhost are always allowed).
+ALLOWED_ORIGINS = "https://gbrfinal.vercel.app,https://gbrmuseumtest.web.app,https://gbrmuseumtest.firebaseapp.com"
+
+# Secret (set once, never commit):  npx wrangler secret put GROQ_API_KEY

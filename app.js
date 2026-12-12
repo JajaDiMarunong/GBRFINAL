@@ -1888,6 +1888,30 @@ chatHeadBtn.addEventListener("click", () => {
 });
 btnChatClose.addEventListener("click", () => chatPanel.classList.add("hidden"));
 
+// The guide runs on a Cloudflare Worker that builds its own instructions from the live artwork records.
+// If that worker cannot be reached, fall back to the older Supabase function (which needs the prompt from here).
+async function postChat(messages) {
+  const aiUrl = window.GBR_STORAGE && window.GBR_STORAGE.aiUrl;
+  if (aiUrl) {
+    try {
+      const res = await fetch(aiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages }),
+      });
+      if (res.status < 500) return res;
+      console.warn("[Chat] AI worker answered", res.status, "- trying the backup service");
+    } catch (err) {
+      console.warn("[Chat] AI worker unreachable - trying the backup service:", err && err.message);
+    }
+  }
+  return fetch(GROQ_PROXY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages, systemPrompt: buildKuyaDavonSystemPrompt() }),
+  });
+}
+
 async function sendChatMessage() {
   const text = chatInput.value.trim();
   if (!text) return;
@@ -1900,14 +1924,7 @@ async function sendChatMessage() {
 
   try {
     console.log("[Chat] Sending the question to the museum guide service");
-    const res = await fetch(GROQ_PROXY_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        messages: chatHistory.slice(-CHAT_HISTORY_TURNS),
-        systemPrompt: buildKuyaDavonSystemPrompt(),
-      }),
-    });
+    const res = await postChat(chatHistory.slice(-CHAT_HISTORY_TURNS));
 
     const responseText = await res.text();
     console.log("[Chat] Response status:", res.status, res.statusText, "bytes:", responseText.length);

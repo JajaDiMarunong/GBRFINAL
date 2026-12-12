@@ -8,6 +8,8 @@
     publicBase: "https://gbr-upload.jdconstantino5281.workers.dev",
     // URL of the deployed upload worker. No trailing slash.
     uploadUrl: "https://gbr-upload.jdconstantino5281.workers.dev",
+    // The museum guide / AI fill worker (cloudflare/ai-worker). Leave empty to use the Supabase function only.
+    aiUrl: "https://gbr-ai.jdconstantino5281.workers.dev",
   };
 
   // Records saved before the move still point at Supabase; rewrite them on the fly.
