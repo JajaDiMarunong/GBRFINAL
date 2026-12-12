@@ -4087,7 +4087,9 @@ async function loadPublishedArBundle() {
           response = fetchRes;
         } else {
           console.warn("[AR bundle] download failed:", fetchRes.status, candidateUrl);
-          arBundleNotes.push(`file HTTP ${fetchRes.status}`);
+          let why = "";
+          try { why = (await fetchRes.clone().text()).slice(0, 80); } catch (_) {}
+          arBundleNotes.push(`file HTTP ${fetchRes.status}${why ? " " + why : ""}`);
         }
       } catch (err) {
         console.warn("[AR bundle] download error:", err && err.message, candidateUrl);
