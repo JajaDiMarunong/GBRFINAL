@@ -2005,7 +2005,7 @@ async function collectHologramsFromEditor(artworkId) {
     const file = fileInput?.files?.[0] || null;
     let imageUrl = card.dataset.imageUrl || "";
     if (file) {
-      imageUrl = await uploadSupabaseAsset(
+      imageUrl = await uploadAsset(
         file,
         `artworks/${artworkId}/hologram-${signs.length + 1}.${fileExtension(file, "jpg")}`
       );
@@ -2221,39 +2221,44 @@ function startQuizEdit(art) {
   artworkDrawer.scrollTop = 0;
 }
 
-const SUPABASE_URL = "https://twkgioiyfjfkppzerdii.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_UxPFx1rFmy8g8CMaaqtQ1g_LuHnfvry";
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
 function storagePath(...parts) {
   return parts.flatMap((part) => part.split("/")).map((part) => encodeURIComponent(part)).join("/");
 }
 
-function publicAssetUrl(path) {
-  return `https://twkgioiyfjfkppzerdii.supabase.co/storage/v1/object/public/gbr-assets/${path}`;
-}
-
-async function uploadSupabaseAsset(file, path) {
+// Uploads go through the Cloudflare Worker (checks the Firebase admin token) into R2.
+async function uploadAsset(file, path) {
+  if (!window.GBR_STORAGE?.uploadConfigured) {
+    throw new Error("Uploads are not set up yet: deploy the Cloudflare upload worker and set uploadUrl in storage-config.js");
+  }
   const cleanPath = storagePath(path);
   const contentType = file.type || "application/octet-stream";
+  const user = firebase.auth().currentUser;
+  if (!user) throw new Error("you are signed out — sign in again, then retry");
+  const idToken = await user.getIdToken();
 
-  console.log("[Admin] Uploading asset directly via Supabase JS SDK:", cleanPath, contentType);
-
-  const { data, error } = await supabaseClient.storage
-    .from("gbr-assets")
-    .upload(cleanPath, file, {
-      contentType,
-      upsert: true,
-    });
-
-  if (error) {
-    console.error("[Admin] Upload failed:", error);
-    throw new Error(`Upload failed: ${error.message}`);
+  console.log("[Admin] Uploading asset to R2:", cleanPath, contentType);
+  const res = await fetch(`${GBR_STORAGE.uploadUrl}/${cleanPath}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": contentType },
+    body: file,
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    console.error("[Admin] Upload failed:", res.status, detail);
+    throw new Error(`Upload failed (${res.status})`);
   }
+  return `${GBR_STORAGE.publicBase}/${cleanPath}`;
+}
 
-  console.log("[Admin] Upload successful:", data);
-  const { data: publicUrlData } = supabaseClient.storage.from("gbr-assets").getPublicUrl(cleanPath);
-  return publicUrlData.publicUrl;
+// Point records saved before the Cloudflare move at the R2 copy of each asset.
+function migrateAssetUrls(art) {
+  for (const field of ["imageUrl", "image", "markerImageUrl", "markerImage", "modelUrl", "immersiveSkyboxUrl"]) {
+    if (typeof art[field] === "string") art[field] = gbrAssetUrl(art[field]);
+  }
+  if (Array.isArray(art.holograms)) {
+    art.holograms = art.holograms.map((sign) => (sign && sign.imageUrl ? { ...sign, imageUrl: gbrAssetUrl(sign.imageUrl) } : sign));
+  }
+  return art;
 }
 
 function fileExtension(file, fallback) {
@@ -2272,7 +2277,7 @@ async function loadAdminArtworks() {
     ]);
     console.log("[Admin] Artworks response:", res.status, res.statusText);
     const data = await res.json();
-    uploadedArtworksCache = data ? Object.entries(data).map(([key, val]) => ({ key, ...val })) : [];
+    uploadedArtworksCache = data ? Object.entries(data).map(([key, val]) => migrateAssetUrls({ key, ...val })) : [];
     artworkSettingsCache = {};
     if (settingsRes?.ok) {
       try {
@@ -2780,17 +2785,17 @@ btnUploadArtwork.addEventListener("click", async () => {
     const basePath = `artworks/${artworkId}`;
     const quiz = collectQuizFromEditor();
     let imageUrl = null;
-    if (displayFile) imageUrl = await uploadSupabaseAsset(displayFile, `${basePath}/display.${fileExtension(displayFile, "jpg")}`);
+    if (displayFile) imageUrl = await uploadAsset(displayFile, `${basePath}/display.${fileExtension(displayFile, "jpg")}`);
     else if (processedImageBase64) imageUrl = processedImageBase64;
 
     const markerUrl = markerFile
-      ? await uploadSupabaseAsset(markerFile, `${basePath}/marker.${fileExtension(markerFile, "jpg")}`)
+      ? await uploadAsset(markerFile, `${basePath}/marker.${fileExtension(markerFile, "jpg")}`)
       : imageUrl;
     const modelUrl = modelFile
-      ? await uploadSupabaseAsset(modelFile, `${basePath}/model.glb`)
+      ? await uploadAsset(modelFile, `${basePath}/model.glb`)
       : null;
     const immersiveSkyboxUrl = skyboxFile
-      ? await uploadSupabaseAsset(skyboxFile, `${basePath}/skybox.glb`)
+      ? await uploadAsset(skyboxFile, `${basePath}/skybox.glb`)
       : null;
 
 const artwork = {
@@ -2900,7 +2905,7 @@ async function publishArBundle() {
   const version = `bundle-${Date.now()}`;
   const file = new File([exportedBuffer], "targets.mind", { type: "application/octet-stream" });
   const mindPath = `bundles/${version}/targets.mind`;
-  const mindUrl = await uploadSupabaseAsset(file, mindPath);
+  const mindUrl = await uploadAsset(file, mindPath);
   const manifest = {
     version,
     createdAt: Date.now(),
@@ -2908,7 +2913,7 @@ async function publishArBundle() {
     targets: targets.map((art, targetIndex) => ({ targetIndex, artworkId: art.id })),
   };
   const manifestFile = new File([JSON.stringify(manifest, null, 2)], "manifest.json", { type: "application/json" });
-  const manifestUrl = await uploadSupabaseAsset(manifestFile, `bundles/${version}/manifest.json`);
+  const manifestUrl = await uploadAsset(manifestFile, `bundles/${version}/manifest.json`);
 
   const user = firebase.auth().currentUser;
   if (!user) throw new Error("Not authenticated");

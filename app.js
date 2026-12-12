@@ -132,7 +132,7 @@ function normalizeHolograms(raw) {
     .map((sign) => {
       if (!sign || typeof sign !== "object") return null;
       const text = normalizeHologramText(sign.text);
-      const imageUrl = typeof sign.imageUrl === "string" && sign.imageUrl.trim() ? sign.imageUrl.trim() : "";
+      const imageUrl = typeof sign.imageUrl === "string" && sign.imageUrl.trim() ? gbrAssetUrl(sign.imageUrl.trim()) : "";
       if (!text && !imageUrl) return null;
       return { text, imageUrl, mode: normalizeHologramMode(sign.mode, !!text, !!imageUrl) };
     })
@@ -4030,6 +4030,7 @@ async function loadPublishedArBundle() {
       if (response.ok) {
         const current = await response.json();
         if (current?.mindUrl && current?.targets?.length) {
+          current.mindUrl = gbrAssetUrl(current.mindUrl);
           manifest = current;
         }
       }
@@ -4040,6 +4041,7 @@ async function loadPublishedArBundle() {
   if (!manifest?.mindUrl || !manifest?.targets?.length) return null;
 
   const cache = window.caches ? await caches.open("gbr-museum-ar-bundles-v1") : null;
+  manifest.mindUrl = gbrAssetUrl(manifest.mindUrl);
   const candidateUrl = manifest.mindUrl;
   let response = null;
 
@@ -4064,9 +4066,9 @@ async function loadPublishedArBundle() {
     }
   }
 
-  if ((!response || !response.ok) && savedManifest && savedManifest.mindUrl !== candidateUrl && cache) {
+  if ((!response || !response.ok) && savedManifest && gbrAssetUrl(savedManifest.mindUrl) !== candidateUrl && cache) {
     try {
-      response = await cache.match(savedManifest.mindUrl);
+      response = await cache.match(gbrAssetUrl(savedManifest.mindUrl));
       if (response?.ok) manifest = savedManifest;
     } catch (_) {}
   }
@@ -4100,17 +4102,17 @@ async function initArtworks() {
 const uploaded = Object.entries(data).map(([key, val]) => ({
           id: key,
           name: val.name,
-          image: val.imageUrl || val.image,
-          imageUrl: val.imageUrl || val.image,
+          image: gbrAssetUrl(val.imageUrl || val.image),
+          imageUrl: gbrAssetUrl(val.imageUrl || val.image),
           artist: val.artist,
           year: val.year,
           location: val.location,
           details: val.details,
-          markerImage: val.markerImageUrl || val.markerImage || val.imageUrl || val.image,
-          markerImageUrl: val.markerImageUrl || val.markerImage || val.imageUrl || val.image,
-          modelObj: val.modelUrl || null,
+          markerImage: gbrAssetUrl(val.markerImageUrl || val.markerImage || val.imageUrl || val.image),
+          markerImageUrl: gbrAssetUrl(val.markerImageUrl || val.markerImage || val.imageUrl || val.image),
+          modelObj: gbrAssetUrl(val.modelUrl) || null,
           modelMtl: null,
-          immersiveSkybox: val.immersiveSkyboxUrl || null,
+          immersiveSkybox: gbrAssetUrl(val.immersiveSkyboxUrl) || null,
           baseScale: val.baseScale == null ? 0.5 : Number(val.baseScale),
           modelPositionZ: val.modelPositionZ == null ? 0.1 : Number(val.modelPositionZ),
           immersiveScale: val.immersiveScale == null ? 1 : Number(val.immersiveScale),

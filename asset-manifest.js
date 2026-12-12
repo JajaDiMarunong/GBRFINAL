@@ -1,8 +1,8 @@
-self.APP_VERSION = "1.10.31";
+self.APP_VERSION = "1.10.34";
 
 const MUSEUM_ASSETS = [
   "./", "./index.html", "./style.css", "./app.js", "./profanity-filter.js", "./offline-store.js", "./manifest.webmanifest",
-  "./recaptcha.js", "./asset-manifest.js", "./sw.js", "./guestbook.html", "./guestbook.css",
+  "./recaptcha.js", "./asset-manifest.js", "./storage-config.js", "./sw.js", "./guestbook.html", "./guestbook.css",
   "./guestbook.js", "./admin.html", "./admin-manifest.webmanifest", "./admin.css", "./admin.js",
   "./assets/background.jpg", "./assets/logo.png", "./assets/icon-192.png",
   "./assets/icons/aichat.webp", "./assets/icons/arcamera.webp", "./assets/icons/artwork.webp",
