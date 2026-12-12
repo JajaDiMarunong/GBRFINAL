@@ -4,8 +4,8 @@
 // Fill in the two URLs below after creating the bucket and deploying the worker.
 (function (root) {
   const CONFIG = {
-    // Public base URL of the R2 bucket: custom domain (recommended) or the r2.dev URL. No trailing slash.
-    publicBase: "https://pub-f1377eec82004fc7bfe0fffcbd3ef608.r2.dev",
+    // Public base URL files are read from: the asset worker, a custom domain, or the bucket's r2.dev URL. No trailing slash.
+    publicBase: "https://gbr-upload.jdconstantino5281.workers.dev",
     // URL of the deployed upload worker. No trailing slash.
     uploadUrl: "https://gbr-upload.jdconstantino5281.workers.dev",
   };
@@ -13,6 +13,8 @@
   // Records saved before the move still point at Supabase; rewrite them on the fly.
   const LEGACY_PREFIXES = [
     "https://twkgioiyfjfkppzerdii.supabase.co/storage/v1/object/public/gbr-assets/",
+    // The bucket's r2.dev address is blocked on some networks, so files are served by the worker instead.
+    "https://pub-f1377eec82004fc7bfe0fffcbd3ef608.r2.dev/",
   ];
 
   const configured = !/REPLACE-ME/.test(CONFIG.publicBase);

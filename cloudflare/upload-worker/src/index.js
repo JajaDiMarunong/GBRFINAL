@@ -86,7 +86,8 @@ async function serveAsset(req, env, ctx) {
   obj.writeHttpMetadata(h);
   h.set("ETag", obj.httpEtag);
   h.set("Accept-Ranges", "bytes");
-  h.set("Cache-Control", "public, max-age=3600");
+  // Bundles are written once under a new version folder; artwork files can be replaced, so cache those for less.
+  h.set("Cache-Control", key.startsWith("bundles/") ? "public, max-age=31536000, immutable" : "public, max-age=86400");
   let status = 200;
   if (ranged && obj.range) {
     const r = obj.range;
