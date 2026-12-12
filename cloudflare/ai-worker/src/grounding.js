@@ -2,9 +2,9 @@
 // Everything the guide may say comes from the records below; nothing is hard-coded per artwork,
 // so a newly uploaded artwork is covered as soon as it appears in the database.
 
-export const DETAIL_LIMIT = 3;
-export const DETAIL_CHARS = 2600;
-export const DIGEST_CHARS = 110;
+export const DETAIL_LIMIT = 2;
+export const DETAIL_CHARS = 1500;
+export const DIGEST_CHARS = 40;
 
 export const NO_DETAIL_REPLY =
   "I'm not sure about that detail, po, and I'd rather not guess. Our museum staff can tell you more! Is there another artwork I can tell you about?";

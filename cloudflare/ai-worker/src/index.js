@@ -9,17 +9,16 @@ import {
 } from "./grounding.js";
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+// Groq limits tokens per minute separately for each model, so a rate-limited model is skipped, not waited on.
 const CHAT_MODELS = [
   "openai/gpt-oss-20b",
-  "openai/gpt-oss-120b",
-  "meta-llama/llama-4-scout-17b-16e-instruct",
   "llama-3.3-70b-versatile",
+  "openai/gpt-oss-120b",
   "llama-3.1-8b-instant",
 ];
 const JSON_MODELS = [
   "llama-3.3-70b-versatile",
   "llama-3.1-8b-instant",
-  "meta-llama/llama-4-scout-17b-16e-instruct",
   "openai/gpt-oss-20b",
   "openai/gpt-oss-120b",
 ];
@@ -119,7 +118,7 @@ async function callGroq(env, model, system, messages, { json = false, maxTokens,
   if (!res.ok) {
     const text = await res.text();
     console.error("[ai] groq error", res.status, model, text.slice(0, 200));
-    return { model, content: "", finishReason: null, status: res.status, retryAfterMs: retryAfterMs(res, text) };
+    return { model, content: "", finishReason: null, status: res.status, detail: text.slice(0, 160), retryAfterMs: retryAfterMs(res, text) };
   }
   const data = await res.json();
   const choice = data.choices?.[0];
@@ -135,32 +134,57 @@ async function callGroq(env, model, system, messages, { json = false, maxTokens,
 // Try the preferred model first; fall through the list when a model is unavailable.
 async function chatCompletion(env, models, system, messages, opts) {
   let last = null;
-  for (const model of models.slice(0, 3)) {
-    let attempt = await callGroq(env, model, system, messages, opts);
-    if (attempt.status === 429) {
-      await sleep(Math.min(Math.max(attempt.retryAfterMs || 1500, 600), 3000));
-      attempt = await callGroq(env, model, system, messages, opts);
-    }
+  let rateLimited = null;
+  for (const model of [...new Set(models)].slice(0, 4)) {
+    const attempt = await callGroq(env, model, system, messages, opts);
     if (attempt.content) return attempt;
     last = attempt;
-    if (attempt.status === 401 || attempt.status === 403 || attempt.status === 429) break;
+    if (attempt.status === 401) break;
+    if (attempt.status === 429) { rateLimited = attempt; continue; } // try the next model right away
     if (attempt.finishReason === "length") opts = { ...opts, maxTokens: Math.min((opts.maxTokens || 300) * 2, 8000) };
   }
-  return last;
+  // Every model was busy: wait briefly once, then give the first one a last chance.
+  if (rateLimited && last?.status === 429) {
+    await sleep(Math.min(Math.max(rateLimited.retryAfterMs || 1500, 600), 2500));
+    const again = await callGroq(env, models[0], system, messages, opts);
+    if (again.content) return again;
+  }
+  return rateLimited ? { ...last, status: 429, retryAfterMs: rateLimited.retryAfterMs } : last;
 }
 
 // ---- request handlers -----------------------------------------------------------------------
 
+async function hashText(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].slice(0, 12).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function handleChat(env, ctx, messages, headers) {
   const records = await loadRecords(env, ctx);
-  const system = buildSystemPrompt(env, buildContext(records, messages), records.length);
+  const context = buildContext(records, messages);
+  const system = buildSystemPrompt(env, context, records.length);
+
+  // Visitors ask the same first questions all day ("hi", "tell me about X"), so single-turn answers are cached
+  // for a few minutes. The key includes the records, so editing an artwork changes it immediately.
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const single = messages.length === 1;
+  let cacheKey = null;
+  if (cache && single) {
+    cacheKey = new Request(`https://ai-cache.invalid/${await hashText(system + "\n" + messages[0].content.toLowerCase().trim())}`);
+    const hit = await cache.match(cacheKey);
+    if (hit) return reply(await hit.json(), 200, headers, { "X-Guide-Cache": "hit" });
+  }
   const opts = { maxTokens: 300, temperature: 0.2 };
 
   let attempt = await chatCompletion(env, CHAT_MODELS, system, messages, opts);
   if (!attempt?.content) {
     const status = attempt?.status === 429 ? 429 : 502;
     return reply(
-      { error: status === 429 ? "The guide is answering a lot of visitors right now. Please ask again in a few seconds." : "AI service unavailable" },
+      {
+        error: status === 429 ? "The guide is answering a lot of visitors right now. Please ask again in a few seconds." : "AI service unavailable",
+        upstreamStatus: attempt?.status ?? null,
+        detail: attempt?.detail ?? null,
+      },
       status, headers, status === 429 ? { "Retry-After": "4" } : {},
     );
   }
@@ -181,10 +205,13 @@ async function handleChat(env, ctx, messages, headers) {
       text = NO_DETAIL_REPLY;
     }
   }
-  return reply(
-    { content: keepIdentity(text), model: attempt.model, finishReason: attempt.finishReason },
-    200, headers,
-  );
+  const out = { content: keepIdentity(text), model: attempt.model, finishReason: attempt.finishReason };
+  if (cache && cacheKey) {
+    ctx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(out), {
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=600" },
+    })));
+  }
+  return reply(out, 200, headers);
 }
 
 // Admin "AI fill": the admin page supplies its own prompt and expects JSON back.
