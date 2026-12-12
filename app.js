@@ -3912,11 +3912,13 @@ async function initAR() {
     }
   } catch (error) {
     console.warn("Could not load published AR bundle:", error);
+    arBundleNotes.push(`error ${error && error.message ? error.message : error}`);
   }
 
   if (!scannable.length || !imageTargetSrc) {
     loadingScreen.classList.add("hidden");
-    scanHint.textContent = "No scan targets yet — ask the museum staff to publish the AR targets.";
+    const detail = arBundleNotes.concat(`${artworks.length} artworks`).join(", ");
+    scanHint.textContent = `No scan targets yet — ask the museum staff to publish the AR targets. (${detail})`;
     console.warn("[initAR] No published AR bundle, nothing to scan.");
     return;
   }
@@ -4016,7 +4018,11 @@ function stopAR() {
   console.log("[stopAR] AR stopped and cleaned up");
 }
 
+// Short notes on why the bundle failed to load; shown on screen when there is nothing to scan.
+let arBundleNotes = [];
+
 async function loadPublishedArBundle() {
+  arBundleNotes = [];
   let savedManifest = null;
   try { savedManifest = JSON.parse(localStorage.getItem(AR_BUNDLE_CACHE_KEY) || "null"); } catch (_) {}
   let manifest = savedManifest;
@@ -4033,14 +4039,20 @@ async function loadPublishedArBundle() {
         if (current?.mindUrl && current?.targets?.length) {
           current.mindUrl = gbrAssetUrl(current.mindUrl);
           manifest = current;
+        } else {
+          arBundleNotes.push("pointer empty");
         }
+      } else {
+        arBundleNotes.push(`pointer HTTP ${response.status}`);
       }
-    } catch (_) {
+    } catch (err) {
+      arBundleNotes.push(`pointer ${err && err.name ? err.name : "error"}`);
     }
   }
 
   if (!manifest?.mindUrl || !manifest?.targets?.length) {
     console.warn("[AR bundle] no published bundle pointer found:", manifest);
+    arBundleNotes.push("no bundle pointer");
     return null;
   }
 
@@ -4075,9 +4087,11 @@ async function loadPublishedArBundle() {
           response = fetchRes;
         } else {
           console.warn("[AR bundle] download failed:", fetchRes.status, candidateUrl);
+          arBundleNotes.push(`file HTTP ${fetchRes.status}`);
         }
       } catch (err) {
         console.warn("[AR bundle] download error:", err && err.message, candidateUrl);
+        arBundleNotes.push(`file ${err && err.name ? err.name : "error"}`);
       }
     }
   }
