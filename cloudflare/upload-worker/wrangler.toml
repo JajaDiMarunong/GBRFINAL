@@ -1,0 +1,14 @@
+name = "gbr-upload"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[[r2_buckets]]
+binding = "ASSETS"
+bucket_name = "gbr-assets"
+
+[vars]
+FIREBASE_PROJECT_ID = "gbrmuseumtest"
+# Comma-separated Firebase UIDs always allowed to upload (same owner uid as firebase.rules.json).
+ADMIN_UIDS = "UzUYv8RIPoYS2vpMXtAQeBUt09E3"
+# Origins allowed to call the worker. Add your Firebase Hosting domains.
+ALLOWED_ORIGINS = "https://gbrmuseumtest.web.app,https://gbrmuseumtest.firebaseapp.com"
