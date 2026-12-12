@@ -1,7 +1,7 @@
 // Authenticated uploads into the gbr-assets R2 bucket.
+// GET/HEAD /<key path>   public, cached reads from R2
 // PUT /<key path>   Authorization: Bearer <Firebase ID token>
 // Only Firebase users with the `admin` claim (or a uid in ADMIN_UIDS) may write.
-// Reads are NOT served here: the bucket's public URL / custom domain serves them.
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const MAX_BYTES = 95 * 1024 * 1024; // Workers request bodies are capped at 100 MB on most plans
@@ -49,7 +49,7 @@ function cors(req, env) {
   const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
     || /^https:\/\/gbrfinal[a-z0-9-]*\.vercel\.app$/.test(origin); // Vercel preview deployments
   const h = {
-    "Access-Control-Allow-Methods": "PUT, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, HEAD, PUT, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -61,8 +61,51 @@ function cors(req, env) {
 const json = (obj, status, headers) =>
   new Response(JSON.stringify(obj), { status, headers: { ...headers, "Content-Type": "application/json" } });
 
+// Public, cached reads straight from R2 (works wherever the bucket's r2.dev address is blocked or rate-limited).
+async function serveAsset(req, env, ctx) {
+  const readHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Expose-Headers": "Content-Length, Content-Range, ETag",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+  };
+  let key;
+  try { key = decodeURIComponent(new URL(req.url).pathname.slice(1)); } catch (_) { return new Response("Bad path", { status: 400, headers: readHeaders }); }
+  if (!ALLOWED_PREFIXES.some((p) => key.startsWith(p)) || key.split("/").some((s) => !s || s === "." || s === "..")) {
+    return new Response("Not found", { status: 404, headers: readHeaders });
+  }
+  const ranged = req.headers.has("Range");
+  const cache = caches.default;
+  const cacheKey = new Request(new URL(req.url).toString(), { method: "GET" });
+  if (!ranged) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return req.method === "HEAD" ? new Response(null, hit) : hit;
+  }
+  const obj = await env.ASSETS.get(key, ranged ? { range: req.headers } : undefined);
+  if (!obj) return new Response("Not found", { status: 404, headers: readHeaders });
+  const h = new Headers(readHeaders);
+  obj.writeHttpMetadata(h);
+  h.set("ETag", obj.httpEtag);
+  h.set("Accept-Ranges", "bytes");
+  h.set("Cache-Control", "public, max-age=3600");
+  let status = 200;
+  if (ranged && obj.range) {
+    const r = obj.range;
+    const start = r.offset ?? (r.suffix !== undefined ? obj.size - r.suffix : 0);
+    const end = r.length !== undefined ? start + r.length - 1 : obj.size - 1;
+    h.set("Content-Range", `bytes ${start}-${end}/${obj.size}`);
+    h.set("Content-Length", String(end - start + 1));
+    status = 206;
+  } else {
+    h.set("Content-Length", String(obj.size));
+  }
+  const res = new Response(req.method === "HEAD" ? null : obj.body, { status, headers: h });
+  if (!ranged && req.method === "GET" && obj.size < 400 * 1024 * 1024) ctx.waitUntil(cache.put(cacheKey, res.clone()));
+  return res;
+}
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
+    if (req.method === "GET" || req.method === "HEAD") return serveAsset(req, env, ctx);
     const headers = cors(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (req.method !== "PUT") return json({ error: "Method not allowed" }, 405, headers);
